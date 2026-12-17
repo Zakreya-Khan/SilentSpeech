@@ -63,9 +63,13 @@
         <div class="row">
           <b id="modeLabel">Training</b><small id="count"></small>
         </div>
-        <label for="phrase">Mouth this sentence</label>
+        <div id="course">
+          <label id="stage" for="phrase">Mouth this sentence</label>
+          <progress id="progress" max="108" value="0"></progress>
+        </div>
         <select id="phrase"></select>
         <div id="prompt"></div>
+        <button id="resume">Continue guided practice</button>
         <div id="feedback" role="status"></div>
         <div class="row">
           <button id="save" disabled>Save take</button
@@ -82,6 +86,10 @@
           spellcheck="false"
           placeholder="Your words will appear here…"
         ></textarea>
+        <div id="choices" hidden>
+          <label for="options">Other predictions</label
+          ><select id="options"></select>
+        </div>
         <div class="row">
           <button id="learn" disabled>Learn this phrase</button
           ><button id="original" hidden>Use original</button>
@@ -94,6 +102,10 @@
     <div class="controls">
       <button id="record" disabled>Start phrase</button
       ><span id="hint" role="status">Preparing the lip reader…</span>
+    </div>
+    <div id="info">
+      <span id="network" role="status">Loading personal network…</span
+      ><span id="quality"></span>
     </div>
     <details id="settings">
       <summary id="summary">My profile</summary>

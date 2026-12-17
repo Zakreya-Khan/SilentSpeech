@@ -13,6 +13,30 @@ export const prompts = [
   "Can you send me a message?",
   "I don't understand.",
   "How was your day?",
+  "I would like a glass of water.",
+  "Please give me a few more minutes.",
+  "Can we meet after lunch?",
+  "Where did you put my phone?",
+  "I will call you in the morning.",
+  "I need your help with this.",
+  "Thank you for waiting for me.",
+  "Could you open the door?",
+  "Let's go for a short walk.",
+  "Please tell me what happened.",
+  "Is it time to go home?",
+  "Can you bring me a blanket?",
+  "I was wondering if you could help me.",
+  "When you get home please send me a message.",
+  "We can meet tomorrow if you have time.",
+  "Please let me know when you are ready.",
+  "Can you wait while I find my phone?",
+  "I would like to try that again.",
+  "Could you turn the music down a little?",
+  "I'll be back in about five minutes.",
+  "Do you want to go for a walk?",
+  "I need a break before we start again.",
+  "Please close the window before you go.",
+  "What would you like to do this morning?",
 ];
 export const normalize = (s) =>
   s
@@ -105,9 +129,9 @@ export function train(samples, label, sample) {
   const prior = samples.filter((s) => normalize(s.label) === key);
   if (
     !prior.length &&
-    new Set(samples.map((s) => normalize(s.label))).size >= 32
+    new Set(samples.map((s) => normalize(s.label))).size >= 48
   )
-    throw Error("Your profile has 32 phrases. Remove one to add another.");
+    throw Error("Your profile has 48 phrases. Remove one to add another.");
   if (prior.some((s) => JSON.stringify(s.sample) === JSON.stringify(sample)))
     throw Error("Already saved. Record another take.");
   return [
@@ -137,4 +161,29 @@ export function predict(samples, sample, base) {
   return best && best.score >= 0.46 && best.score - (next?.score || 0) > 0.07
     ? best.label
     : base;
+}
+
+export const evaluation = [
+  "Can you give me a glass of water?",
+  "Please send me a message tomorrow.",
+  "I need a few more minutes.",
+  "Could you bring me my phone?",
+  "Thank you for your time.",
+  "What time can we meet?",
+  "Please tell me when you get home.",
+  "I will call you after lunch.",
+];
+export function edits(target, result) {
+  const a = normalize(target).split(" ").filter(Boolean),
+    b = normalize(result).split(" ").filter(Boolean);
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 0; i < a.length; i++) {
+    const next = [i + 1];
+    for (let j = 0; j < b.length; j++)
+      next.push(
+        Math.min(row[j] + Number(a[i] !== b[j]), row[j + 1] + 1, next[j] + 1),
+      );
+    row = next;
+  }
+  return [row.at(-1), a.length];
 }

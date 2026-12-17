@@ -15,7 +15,7 @@ npm ci
 npm start
 ```
 
-Open http://127.0.0.1:4178 in Chrome. First startup downloads about 204 MB of models and checks SHA-256 hashes. Once dependencies and models are installed, you can run offline. Keep the terminal open and press Ctrl+C there to stop the server.
+Open http://127.0.0.1:4178 in Chrome. First startup downloads about 213 MB of models and language data and checks SHA-256 hashes. Once dependencies and models are installed, you can run offline. Keep the terminal open and press Ctrl+C there to stop the server.
 
 1. Click **Enable camera** and allow video access. Face the camera directly in even light, with only one person in frame.
 2. Click **Start phrase** or press Space. Mouth a short sentence at a natural pace, for example “Can you open the window?” Pause briefly at each end. Click **Finish phrase** or press Space again. Capture ends automatically at 10 seconds.
@@ -24,13 +24,20 @@ Open http://127.0.0.1:4178 in Chrome. First startup downloads about 204 MB of mo
 
 If the voice list is empty, install an English system voice and restart Chrome. If tracking drops, move closer, improve lighting and keep your entire face visible. Aim for 25–30 camera frames per second.
 
-## Teach the app your phrases
+## Train on your own silent speech
 
-1. Select **Train**, enable the camera and mouth the displayed sentence between two presses of Space. Save only if you mouthed that exact sentence, even if the original prediction was wrong. Repeat three times at a comfortable pace. Use **Next sentence** or select another prompt.
-2. In **Test**, repeat a trained phrase without saving. The prompt is used only for scoring. Compare original and personalized exact matches across multiple phrases. Scores ignore case and punctuation and reset after a profile change or reload. Try unfamiliar sentences too, to check for false matches.
-3. In **Speak**, edit a prediction and click **Learn this phrase** to add your own sentence. It becomes a training prompt. **Use original** restores the general prediction after a personal match. The profile holds 32 phrases with up to six recent examples each. Remove an inaccurate phrase and retrain it in **My profile**.
+1. Choose **Train**. Start with a few sentences and mouth each three times at a natural pace. Save a take only if you mouthed the prompt correctly, even if the displayed prediction was wrong. A progress bar tracks 108 takes across three stages of 12 sentences. You can stop at any time. Guided practice resumes at the first incomplete sentence.
+2. Check the network status below the recording controls. A worker fits a personal neural network from retained examples on save, removal and reload. Older profiles still work for phrase matching. Only newly recorded takes contain the lip geometry needed for neural training.
+3. Choose **Test** and try several fresh attempts. The last eight built-in prompts combine familiar words in new ways. The decoder never receives the expected sentence. Test attempts do not enter the training set.
+4. In **Speak**, use **Other predictions** to choose an alternative when available. Edit the transcript and click **Learn this phrase** to add a corrected example. **Use original** restores the raw visual prediction. Keep a consistent camera angle and pause briefly at both ends of each take.
 
-Personalization is an example-based phrase classifier. It compares the timing of changes in mouth contrast and the visual model's token scores using dynamic time warping. Close examples can replace the decoded text. Weak or ambiguous matches fall back to the general model. The underlying network is unchanged. Improvement is most plausible for practiced phrases, and additional takes may also introduce errors. Thresholds are experimental.
+The profile holds up to 48 phrases with six recent takes each, subject to browser storage limits. In **My profile**, remove any mislabeled phrase and practice it again. Uncheck personalization to use only the visual model and English context ranking in Speak mode.
+
+## Check accuracy
+
+Test reports four predictions on the same video. **Original** is the raw greedy decode. **Context** adds beam search and English word-pair ranking. **Neural** also uses learned lip features. **Personal** adds the saved phrase matcher. Until training includes at least two distinct word pieces, Neural equals Context.
+
+Lower word errors per 100 reference words is better. This measure counts substitutions, insertions and deletions, so extra words can push it above 100. Exact matches ignore punctuation and case. Scores reset after profile changes or reloads. Clips rejected for tracking or capture errors are excluded. Compare scores on several fresh attempts, including sentences you have never saved. Three takes is a practice goal, not a validated accuracy threshold.
 
 ## Limits and privacy
 
@@ -40,6 +47,10 @@ The Node server binds to loopback and serves only allowlisted files. The browser
 
 ## Implementation and terms
 
-Google [MediaPipe BlazeFace](https://ai.google.dev/edge/mediapipe/solutions/vision/face_detector) locates eyes, nose and mouth. The app smooths keypoints, resamples to 25 fps and extracts normalized 88×88 grayscale mouth images. A worker runs [quantized Auto-AVSR](https://huggingface.co/eschmechel/auto-avsr-lrs3-vsr-int8-onnx) via ONNX Runtime Web and greedily decodes CTC tokens. Reference coordinates derive from [Auto-AVSR](https://github.com/mpc001/auto_avsr) by Ma et al., ICASSP 2023, Imperial College London (Apache 2.0).
+The app uses [MediaPipe Face Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker) to measure both lip contours and the jaw relative to the eyes. It resamples the video to 25 fps and extracts normalized 88×88 grayscale mouth crops. A worker runs [quantized Auto-AVSR](https://huggingface.co/eschmechel/auto-avsr-lrs3-vsr-int8-onnx) in ONNX Runtime Web. Reference coordinates derive from [Auto-AVSR](https://github.com/mpc001/auto_avsr) by Ma et al., ICASSP 2023, Imperial College London (Apache 2.0).
 
-**Research and non-commercial use only** under the linked checkpoint's LRS3 terms. Weights are downloaded separately and excluded from Git. Run `npm test` for the decoder, geometry, sampling and input validation tests.
+A width-32 CTC prefix beam produces alternative transcriptions. A local bigram language model uses [Peter Norvig’s word-pair counts](https://norvig.com/ngrams/) derived from the Google Web Trillion Word Corpus. The language model can reorder close alternatives but cannot recover a sentence absent from the beam.
+
+For an approved label, CTC Viterbi alignment estimates when each word piece occurred. The app stores five-frame windows of 24 lip and jaw measurements per aligned piece. A 32-hidden-unit neural classifier learns from these windows by backpropagation. It adds bounded adjustments to visual token scores before decoding. The large visual encoder stays frozen. Incorrect alignments, sparse examples and visually ambiguous words can hurt accuracy. The final phrase matcher uses dynamic time warping and can override the neural output on a close match.
+
+**Research and non-commercial use only** under the linked checkpoint's LRS3 terms. Weights are downloaded separately and excluded from Git. Run `npm test` for the decoder, alignment, adaptation, geometry, sampling, scoring and profile tests. Synthetic tests check implementation behavior. They do not measure recognition accuracy on human silent speech.

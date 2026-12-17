@@ -340,3 +340,42 @@ details .row {
     padding-top: 14px;
   }
 }
+#info,
+#course {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 14px;
+  color: #416258;
+}
+#info {
+  margin: -10px 0 18px;
+  flex-wrap: wrap;
+}
+progress {
+  accent-color: #327452;
+  width: 28%;
+}
+#resume {
+  color: #23624e;
+  background: none;
+  text-align: left;
+  padding: 0;
+  font-size: 14px;
+  text-decoration: underline;
+}
+#practice,
+#result {
+  gap: 9px;
+}
+#options {
+  font-size: 14px;
+  padding: 10px;
+}
+#words {
+  min-height: 82px;
+}
+#choices {
+  min-width: 0;
+}

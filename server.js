@@ -10,9 +10,13 @@ process.chdir(fileURLToPath(new URL(".", import.meta.url)));
 const base =
   "https://huggingface.co/eschmechel/auto-avsr-lrs3-vsr-int8-onnx/resolve/9359b251b8d9b8e2d63bada99013bb92eee3b087/";
 const models = {
-  "face.tflite": [
-    "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite",
-    "b4578f35940bf5a1a655214a1cce5cab13eba73c1297cd78e1a04c2380b0152f",
+  "mesh.task": [
+    "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+    "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff",
+  ],
+  "bigrams.txt": [
+    "https://norvig.com/ngrams/count_2w.txt",
+    "781c0596c3eea532d30bef9f3dba1d5137d652f00376260822c761a7584dfb8c",
   ],
   "tokens.json": [
     base + "tokens.json",
@@ -53,7 +57,7 @@ function mount(prefix, root, names) {
 mount(
   "",
   "public",
-  "index.html style.css app.js core.js worker.js profile.js practice.js",
+  "index.html style.css app.js core.js worker.js profile.js practice.js neural.js beam.js mesh.js",
 );
 mount("models/", "public/models", Object.keys(models).join(" "));
 mount(

@@ -1,5 +1,45 @@
-import { prompts, normalize, predict, train } from "./profile.js";
+import { tokenizer, align } from "./neural.js";
+import {
+  evaluation,
+  edits,
+  prompts,
+  normalize,
+  predict,
+  train,
+} from "./profile.js";
 const $ = (id) => document.getElementById(id);
+let trainer,
+  encode,
+  vocabulary,
+  trainingClip = null;
+export const isTest = () => mode === "test";
+export function startTraining(worker, tokens) {
+  trainer = worker;
+  encode = tokenizer(tokens);
+  vocabulary = tokens.length;
+  rebuild();
+}
+function rebuild() {
+  if (!trainer) return;
+  const pairs = samples.flatMap((s) => s.sample.pairs || []);
+  $("network").textContent = "Fitting personal network…";
+  trainer.postMessage({ pairs });
+}
+function guided() {
+  return prompts.find(
+    (p) =>
+      samples.filter(
+        (s) => normalize(s.label) === normalize(p) && s.sample.pairs?.length,
+      ).length < 3,
+  );
+}
+$("resume").onclick = () => {
+  const target = guided();
+  if (target) {
+    phrase.value = normalize(target);
+    showPrompt();
+  }
+};
 const key = "silent-speech.profile.v1";
 const titles = {
   talk: "Speak silently.",
@@ -10,7 +50,7 @@ const intros = {
   talk: $("intro").textContent,
   train:
     "Mouth the sentence, then save a good take. Aim for three takes per phrase. You can also teach corrections in Speak.",
-  test: "Mouth a trained sentence. Compare both predictions on this fresh take. Test attempts are never saved.",
+  test: "Compare original and personal predictions. Try the last eight prompts to test new combinations. Test takes are never saved.",
 };
 let snapshot = null;
 let mode = "talk",
@@ -18,7 +58,7 @@ let mode = "talk",
   pending = null,
   locked = false,
   baseline = "",
-  totals = [0, 0, 0];
+  totals = Array(8).fill(0);
 const phrase = $("phrase"),
   feedback = $("feedback");
 function load() {
@@ -53,7 +93,8 @@ function persist(next) {
     return false;
   }
   samples = next;
-  totals = [0, 0, 0];
+  rebuild();
+  totals = Array(8).fill(0);
   render();
   return true;
 }
@@ -72,6 +113,9 @@ function render() {
     samples.length +
     (samples.length === 1 ? " saved take" : " saved takes");
   const current = phrase.value;
+  if (mode === "test")
+    for (const label of evaluation)
+      if (!labels.has(normalize(label))) labels.set(normalize(label), label);
   phrase.replaceChildren(
     ...Array.from(labels, ([id, label]) => new Option(label, id)),
   );
@@ -97,15 +141,45 @@ function render() {
 }
 function showPrompt() {
   pending = null;
+  trainingClip = null;
+  $("choices").hidden = true;
   $("original").hidden = true;
   $("prompt").textContent = phrase.selectedOptions[0].text;
   const n = samples.filter((s) => normalize(s.label) === phrase.value).length;
-  $("count").textContent = n + " saved · " + (n >= 3 ? "Goal met" : "Goal 3");
+  const learned = (id) =>
+    samples.filter((s) => normalize(s.label) === id && s.sample.pairs?.length)
+      .length;
+  const done = prompts.reduce(
+    (sum, p) => sum + Math.min(3, learned(normalize(p))),
+    0,
+  );
+  const index = prompts.findIndex((p) => normalize(p) === phrase.value);
+  $("progress").value = done;
+  $("progress").hidden = mode === "test";
+  $("stage").textContent =
+    mode === "test"
+      ? n
+        ? "Practiced sentence"
+        : "Unseen sentence"
+      : (index < 0
+          ? "Custom sentence"
+          : ["1 · Everyday phrases", "2 · Longer phrases", "3 · Conversation"][
+              Math.floor(index / 12)
+            ]) +
+        " · " +
+        done +
+        "/108";
+  $("resume").hidden =
+    mode !== "train" || !guided() || normalize(guided()) === phrase.value;
+  $("count").textContent =
+    mode === "test"
+      ? n + " saved"
+      : learned(phrase.value) + " neural takes · Goal 3";
   feedback.textContent =
     mode === "test"
       ? n
         ? "Ready for a fresh attempt."
-        : "This sentence has no saved takes yet. Try Train first."
+        : "Try this sentence to check how well learning transfers."
       : n === 6
         ? "Saving again replaces the oldest of six takes."
         : "Record at your usual pace. A new recording replaces any unsaved take.";
@@ -115,7 +189,16 @@ export function controls(capturing = locked) {
   const wasLocked = locked;
   locked = capturing;
   if (wasLocked && !locked) window.dispatchEvent(new Event("profile-idle"));
-  for (const id of ["talk", "train", "test", "next", "phrase", "personal"])
+  for (const id of [
+    "talk",
+    "train",
+    "test",
+    "next",
+    "phrase",
+    "personal",
+    "resume",
+    "options",
+  ])
     $(id).disabled = locked;
   for (const b of $("settings").querySelectorAll("button")) b.disabled = locked;
   $("reset").disabled = locked || !samples.length;
@@ -124,30 +207,53 @@ export function controls(capturing = locked) {
 }
 export function discard() {
   pending = null;
+  trainingClip = null;
+  $("choices").hidden = true;
   $("original").hidden = true;
   controls();
 }
-export function receive({ sample, text = "", error }) {
+export function receive({
+  sample,
+  text = "",
+  error,
+  alignment,
+  candidates = [],
+  context = "",
+}) {
+  trainingClip = alignment;
   pending = null;
-  const prediction = error ? "" : predict(samples, sample, text);
+  const decoded = candidates[0] || "";
+  const prediction = error ? "" : predict(samples, sample, decoded);
   if (mode === "talk") {
     baseline = text;
     pending = sample;
-    const result = $("personal").checked ? prediction : text;
+    const result = $("personal").checked ? prediction : decoded;
+    const choices = [...new Set([result, ...candidates, text].filter(Boolean))];
+    $("choices").hidden = choices.length < 2 || !result;
+    $("options").replaceChildren(
+      new Option("Choose another prediction…", ""),
+      ...choices.map((c) => new Option(c, c)),
+    );
+    $("options").onchange = () => {
+      if ($("options").value) {
+        $("words").value = $("options").value;
+        $("words").dispatchEvent(new Event("input"));
+      }
+    };
     $("words").value = result;
     $("original").hidden = !text || result === text;
     return (
       error ||
       (!sample && result
         ? "Check the prediction. This take was too unclear to train."
-        : result !== text
+        : result !== decoded
           ? "Personal match. Check the phrase before speaking."
           : result
             ? "Review the text. Edit it and choose Learn this phrase to save this take."
             : "No words detected. Try a short sentence.")
     );
   }
-  if (error || !sample) {
+  if (error || (!sample && mode === "train")) {
     feedback.textContent =
       error || "No clear mouth movement detected. Try again in steady light.";
     return "Please repeat the sentence.";
@@ -161,12 +267,23 @@ export function receive({ sample, text = "", error }) {
     return "Save this take or record again.";
   }
   const target = phrase.value;
+  const [raw, wordCount] = edits(target, text);
+  const [adapted] = edits(target, prediction);
+  totals[6] += edits(target, context)[0];
+  totals[7] += edits(target, decoded)[0];
+  totals[3] += raw;
+  totals[4] += adapted;
+  totals[5] += wordCount;
   totals[0]++;
   totals[1] += Number(normalize(text) === target);
   totals[2] += Number(normalize(prediction) === target);
   feedback.textContent =
     "Original: " +
     (text || "—") +
+    "\nContext: " +
+    (context || "—") +
+    "\nNeural: " +
+    (decoded || "—") +
     "\nPersonal: " +
     (prediction || "—") +
     "\nExact matches this session · Original " +
@@ -176,7 +293,15 @@ export function receive({ sample, text = "", error }) {
     " · Personal " +
     totals[2] +
     "/" +
-    totals[0];
+    totals[0] +
+    "\nWord errors per 100 · Original " +
+    Math.round((100 * totals[3]) / totals[5]) +
+    " · Context " +
+    Math.round((100 * totals[6]) / totals[5]) +
+    " · Neural " +
+    Math.round((100 * totals[7]) / totals[5]) +
+    " · Personal " +
+    Math.round((100 * totals[4]) / totals[5]);
   return normalize(prediction) === target
     ? "Personal prediction matched."
     : "The personal prediction missed this sentence.";
@@ -184,7 +309,20 @@ export function receive({ sample, text = "", error }) {
 function save(label) {
   if (!pending) return;
   try {
-    if (!persist(train(samples, label, pending))) return;
+    if (!trainingClip) throw Error("Please record another take.");
+    const { logs, features } = trainingClip;
+    const pairs = align(encode(label), logs, vocabulary, features);
+    if (!pairs.length)
+      throw Error(
+        "Could not align the sentence. Try a longer take or shorter text.",
+      );
+    const advance =
+      mode === "train" && normalize(guided() || "") === phrase.value;
+    if (!persist(train(samples, label, { ...pending, pairs }))) return;
+    if (advance && guided()) {
+      phrase.value = normalize(guided());
+      showPrompt();
+    }
     $("hint").textContent =
       "Saved on this device. Try another take or choose a new sentence.";
     if (mode === "train")
@@ -205,23 +343,22 @@ $("reset").onclick = () => {
     persist([]);
 };
 $("next").onclick = () => {
-  for (let i = 0; i < phrase.options.length; i++) {
+  {
     phrase.selectedIndex = (phrase.selectedIndex + 1) % phrase.options.length;
-    if (
-      mode !== "test" ||
-      !samples.length ||
-      samples.some((s) => normalize(s.label) === phrase.value)
-    )
-      break;
   }
   showPrompt();
 };
-phrase.onchange = showPrompt;
+phrase.onchange = () => {
+  showPrompt();
+  phrase.blur();
+};
 for (const id of Object.keys(titles))
   $(id).onclick = () => {
     if (id === mode) return;
     speechSynthesis.cancel();
     mode = id;
+    render();
+    if (id === "train" && guided()) phrase.value = normalize(guided());
     for (const k of Object.keys(titles))
       $(k).setAttribute("aria-pressed", String(id === k));
     document.querySelector("h1").textContent = titles[id];
@@ -244,7 +381,8 @@ for (const id of Object.keys(titles))
 window.addEventListener("storage", (event) => {
   if (event.key === key || event.key === null) {
     load();
-    totals = [0, 0, 0];
+    rebuild();
+    totals = Array(8).fill(0);
     if (!locked) render();
     else window.addEventListener("profile-idle", render, { once: true });
   }
