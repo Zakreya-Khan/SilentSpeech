@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  />
+  <title>Silent Speech</title
+  ><link rel="stylesheet" href="style.css" /><link rel="icon" href="data:," />
+  <header>
+    <strong
+      ><svg width="36" height="36" viewBox="0 0 36 36">
+        <rect width="36" height="36" rx="12" fill="#204d43" />
+        <path
+          d="M8 18h1m4-5v10m5-15v20m5-16v12m5-7v2"
+          stroke="#cbf395"
+          stroke-width="3"
+          stroke-linecap="round"
+        /></svg
+      >Silent Speech</strong
+    ><small>● &nbsp; On this device</small>
+  </header>
+  <main>
+    <h1>Speak silently.</h1>
+    <p>
+      Look at the camera and mouth a short phrase in English. Review the words
+      before playing them aloud.
+    </p>
+    <section>
+      <article id="camera">
+        <video autoplay muted playsinline></video>
+        <div id="empty">
+          <svg
+            width="118"
+            height="118"
+            viewBox="0 0 120 120"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          >
+            <path
+              d="M15 39V25Q15 15 25 15H39M81 15H95Q105 15 105 25V39M105 81V95Q105 105 95 105H81M39 105H25Q15 105 15 95V81"
+            />
+            <path
+              d="M26 60Q47 45 53 48L60 51 67 48Q73 45 94 60Q60 94 26 60ZM26 60Q60 66 94 60"
+              stroke="#c6f49c"
+            />
+          </svg>
+          <h2>Camera off</h2>
+          <span>No microphone needed</span>
+        </div>
+        <div id="bar">
+          <span id="status">Loading model…</span
+          ><button id="power" disabled>Enable camera</button>
+        </div>
+      </article>
+      <article id="result">
+        <div class="row">
+          <b>Transcript</b><button id="clear">Clear</button>
+        </div>
+        <textarea
+          id="words"
+          aria-label="Editable transcript"
+          spellcheck="false"
+          placeholder="Your words will appear here…"
+        ></textarea>
+        <label for="voice">Local voice</label>
+        <select id="voice"></select>
+        <button id="speak" disabled>▶ &nbsp; Speak aloud</button>
+      </article>
+    </section>
+    <div class="controls">
+      <button id="record" disabled>Start phrase</button
+      ><span id="hint" role="status">Preparing the lip reader…</span>
+    </div>
+    <footer>
+      Experimental English lip reading · Predictions can be wrong. Video stays
+      in memory and is discarded after processing.
+    </footer>
+  </main>
+  <script type="module" src="app.js"></script>
+</html>

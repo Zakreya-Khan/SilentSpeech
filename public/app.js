@@ -1,0 +1,240 @@
+import { FaceDetector, FilesetResolver } from "./vision_bundle.mjs";
+const $ = (id) => document.getElementById(id);
+const video = document.querySelector("video"),
+  power = $("power"),
+  record = $("record"),
+  hint = $("hint");
+const words = $("words"),
+  voice = $("voice"),
+  speak = $("speak"),
+  status = $("status");
+const canvas = document.createElement("canvas"),
+  ctx = canvas.getContext("2d", { willReadFrequently: true });
+let detector,
+  loaded = false,
+  stream,
+  tracking = false,
+  frames = null,
+  timer,
+  busy = false,
+  callback,
+  start;
+const worker = new Worker("./worker.js", { type: "module" });
+function update() {
+  power.disabled = !loaded || !detector;
+  record.disabled = busy || (!tracking && !frames);
+  if (!stream) status.textContent = power.disabled ? "Loading model…" : "Ready";
+  else if (!frames)
+    status.textContent = tracking ? "Face in view" : "Center one face";
+  if (!stream && !power.disabled && !busy)
+    hint.textContent = "Enable your camera to begin.";
+}
+function fatal(message) {
+  console.error(message);
+  hint.textContent =
+    "Could not load the lip reader. Restart the app in Chrome.";
+  status.textContent = "Unavailable";
+}
+worker.onerror = (e) => fatal(e.message);
+worker.onmessage = ({ data }) => {
+  if (data.fatal) return fatal(data.fatal);
+  if (data.ready) {
+    loaded = true;
+    update();
+    return;
+  }
+  busy = false;
+  update();
+  words.value = data.text || "";
+  hint.textContent =
+    data.error ||
+    (data.text
+      ? "Check the transcript and edit any mistakes."
+      : "No words detected. Try a short sentence.");
+  speechControls();
+};
+async function init() {
+  detector = await FaceDetector.createFromOptions(
+    await FilesetResolver.forVisionTasks("/wasm"),
+    {
+      baseOptions: { modelAssetPath: "/models/face.tflite" },
+      runningMode: "VIDEO",
+      minDetectionConfidence: 0.65,
+    },
+  );
+  update();
+}
+init().catch(fatal);
+function scan(now) {
+  if (!stream) return;
+  const w = canvas.width,
+    h = canvas.height;
+  ctx.drawImage(video, 0, 0, w, h);
+  const faces = detector.detectForVideo(canvas, now).detections;
+  tracking = faces.length === 1 && faces[0].boundingBox.width > 90;
+  if (frames) {
+    status.textContent = tracking
+      ? "● " + ((now - start) / 1000).toFixed(1) + " / 10 s"
+      : "Face lost";
+    if (tracking) {
+      const points = faces[0].keypoints
+        .slice(0, 4)
+        .map((p) => [p.x * w, p.y * h]);
+      const rgba = ctx.getImageData(0, 0, w, h).data,
+        pixels = new Uint8Array(w * h);
+      for (let i = 0; i < pixels.length; i++)
+        pixels[i] =
+          0.299 * rgba[4 * i] +
+          0.587 * rgba[4 * i + 1] +
+          0.114 * rgba[4 * i + 2];
+      frames.push({ t: now, points, pixels });
+    }
+  }
+  update();
+  callback = video.requestVideoFrameCallback(scan);
+}
+function off() {
+  clearTimeout(timer);
+  frames = null;
+  record.textContent = "Start phrase";
+  video.cancelVideoFrameCallback(callback);
+  stream?.getTracks().forEach((track) => track.stop());
+  stream = null;
+  video.srcObject = null;
+  canvas.width = 0;
+  tracking = false;
+  $("empty").hidden = false;
+  power.textContent = "Enable camera";
+  update();
+}
+power.onclick = async () => {
+  if (stream) return off();
+  power.disabled = true;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: {
+        facingMode: "user",
+        width: { ideal: 640 },
+        height: { ideal: 480 },
+        frameRate: { ideal: 30, max: 30 },
+      },
+    });
+    stream.getVideoTracks()[0].onended = off;
+    video.srcObject = stream;
+    await video.play();
+    canvas.width = Math.min(640, video.videoWidth);
+    canvas.height = Math.round(
+      (canvas.width * video.videoHeight) / video.videoWidth,
+    );
+    $("empty").hidden = true;
+    power.textContent = "Turn off";
+    hint.textContent =
+      "Press Space to start and again to finish. Keep your face centered.";
+    callback = video.requestVideoFrameCallback(scan);
+    update();
+  } catch (e) {
+    off();
+    hint.textContent =
+      "Camera unavailable. Check Chrome camera permissions and try again.";
+  }
+};
+function finish() {
+  clearTimeout(timer);
+  record.textContent = "Start phrase";
+  const clip = frames;
+  frames = null;
+  if (
+    !clip?.length ||
+    performance.now() - clip.at(-1).t > 300 ||
+    clip[0].t - start > 300
+  ) {
+    hint.textContent =
+      "Keep your face in view for the whole phrase and try again.";
+  } else {
+    busy = true;
+    speechControls();
+    hint.textContent = "Reading your lips…";
+    worker.postMessage(
+      { frames: clip, w: canvas.width, h: canvas.height },
+      clip.map((f) => f.pixels.buffer),
+    );
+  }
+  update();
+}
+record.onclick = () => {
+  if (frames) return finish();
+  speechSynthesis.cancel();
+  frames = [];
+  start = performance.now();
+  timer = setTimeout(finish, 10000);
+  record.textContent = "Finish phrase";
+  hint.textContent =
+    "Mouth your sentence now, then press Space or Finish phrase.";
+};
+document.addEventListener("keydown", (e) => {
+  if (
+    e.code === "Space" &&
+    !e.repeat &&
+    !["TEXTAREA", "SELECT", "BUTTON"].includes(e.target.tagName)
+  ) {
+    e.preventDefault();
+    record.click();
+  }
+});
+for (const button of document.querySelectorAll("button"))
+  button.addEventListener("click", () => button.blur());
+window.addEventListener("pagehide", off);
+let voices = [],
+  playing = false;
+function speechControls() {
+  speak.disabled = !playing && (!words.value.trim() || !voices.length || busy);
+  speak.textContent = playing ? "■   Stop playback" : "▶   Speak aloud";
+  words.disabled = busy;
+}
+function listVoices() {
+  const selected = voice.value;
+  voices = speechSynthesis
+    .getVoices()
+    .filter((v) => v.localService && /^en/i.test(v.lang));
+  voice.replaceChildren(
+    ...voices.map((v) => new Option(v.name + " · " + v.lang, v.voiceURI)),
+  );
+  if (voices.some((v) => v.voiceURI === selected)) voice.value = selected;
+  else if (!voices.length)
+    voice.add(new Option("Install an English system voice"));
+  else
+    voice.selectedIndex = Math.max(
+      0,
+      voices.findIndex((v) => v.name === "Samantha"),
+    );
+  speechControls();
+}
+speechSynthesis.onvoiceschanged = listVoices;
+listVoices();
+words.oninput = speechControls;
+$("clear").onclick = () => {
+  speechSynthesis.cancel();
+  words.value = "";
+  speechControls();
+};
+speak.onclick = () => {
+  if (playing) {
+    speechSynthesis.cancel();
+    playing = false;
+    speechControls();
+    return;
+  }
+  const line = new SpeechSynthesisUtterance(words.value.trim());
+  line.voice = voices[voice.selectedIndex];
+  line.lang = line.voice.lang;
+  line.onend = line.onerror = (e) => {
+    playing = false;
+    if (e.error && !["canceled", "interrupted"].includes(e.error))
+      hint.textContent = "Playback failed. Try a different local voice.";
+    speechControls();
+  };
+  playing = true;
+  speechControls();
+  speechSynthesis.speak(line);
+};
