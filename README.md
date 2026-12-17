@@ -1,6 +1,10 @@
 # Silent Speech
 
-Mouth a short sentence in English, check the predicted text, then play it through a local system voice. This experimental desktop app works phrase by phrase. It needs no microphone, cloud API or personal training.
+Mouth a short sentence in English, check the predicted text, then play it through a local system voice. This experimental desktop app works phrase by phrase. It runs locally without a microphone or cloud API. You can teach it frequently used phrases and compare predictions on fresh attempts.
+
+![Silent Speech training view with a practice sentence and the camera off](training.png)
+
+The pretrained model is for research and non-commercial use only. See [implementation and terms](#implementation-and-terms).
 
 ## Run locally
 
