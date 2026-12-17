@@ -20,11 +20,19 @@ Open http://127.0.0.1:4178 in Chrome. First startup downloads about 204 MB of mo
 
 If the voice list is empty, install an English system voice and restart Chrome. If tracking drops, move closer, improve lighting and keep your entire face visible. Aim for 25–30 camera frames per second.
 
+## Teach the app your phrases
+
+1. Select **Train**, enable the camera and mouth the displayed sentence between two presses of Space. Save only if you mouthed that exact sentence, even if the original prediction was wrong. Repeat three times at a comfortable pace. Use **Next sentence** or select another prompt.
+2. In **Test**, repeat a trained phrase without saving. The prompt is used only for scoring. Compare original and personalized exact matches across multiple phrases. Scores ignore case and punctuation and reset after a profile change or reload. Try unfamiliar sentences too, to check for false matches.
+3. In **Speak**, edit a prediction and click **Learn this phrase** to add your own sentence. It becomes a training prompt. **Use original** restores the general prediction after a personal match. The profile holds 32 phrases with up to six recent examples each. Remove an inaccurate phrase and retrain it in **My profile**.
+
+Personalization is an example-based phrase classifier. It compares the timing of changes in mouth contrast and the visual model's token scores using dynamic time warping. Close examples can replace the decoded text. Weak or ambiguous matches fall back to the general model. The underlying network is unchanged. Improvement is most plausible for practiced phrases, and additional takes may also introduce errors. Thresholds are experimental.
+
 ## Limits and privacy
 
 This is a research prototype. Visually similar sounds are ambiguous. The model was trained on videos of people talking, so mouthing silently may work less well. It can invent words or produce text from unrelated movement. Review every prediction. There is no automatic playback, continuous dictation or virtual microphone.
 
-The Node server binds to loopback and serves only allowlisted files. The browser requests video only and the server disables microphone access via Permissions Policy. Frames and predictions are processed in tab memory without an upload or recording endpoint. The application does not persist transcripts. Playback filters for voices the browser reports as local.
+The Node server binds to loopback and serves only allowlisted files. The browser requests video only and the server disables microphone access via Permissions Policy. Frames and predictions are processed in tab memory without an upload or recording endpoint. Only explicitly saved labels and derived numerical patterns are stored in localStorage on this browser profile at http://127.0.0.1:4178. Treat those features as sensitive. They are not encrypted by the app. Clearing browser site data removes training. Use **My profile** to disable personalization for Speak, remove a sentence or delete the full profile. No video or audio is saved. Playback filters for voices the browser reports as local.
 
 ## Implementation and terms
 

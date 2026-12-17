@@ -1,3 +1,4 @@
+import { signature } from "./profile.js";
 import * as ort from "./ort.wasm.min.mjs";
 import { decode, prepare } from "./core.js";
 ort.env.wasm.numThreads = Math.min(4, navigator.hardwareConcurrency || 1);
@@ -20,7 +21,10 @@ try {
         88,
       ]);
       const { log_probs } = await session.run({ video });
-      postMessage({ text: decode(log_probs.data, tokens) });
+      postMessage({
+        text: decode(log_probs.data, tokens),
+        sample: signature(x, log_probs.data, tokens.length),
+      });
     } catch (e) {
       postMessage({ error: e.message });
     }

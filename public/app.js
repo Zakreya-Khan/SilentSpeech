@@ -1,3 +1,4 @@
+import { controls, discard, receive } from "./practice.js";
 import { FaceDetector, FilesetResolver } from "./vision_bundle.mjs";
 const $ = (id) => document.getElementById(id);
 const video = document.querySelector("video"),
@@ -45,12 +46,8 @@ worker.onmessage = ({ data }) => {
   }
   busy = false;
   update();
-  words.value = data.text || "";
-  hint.textContent =
-    data.error ||
-    (data.text
-      ? "Check the transcript and edit any mistakes."
-      : "No words detected. Try a short sentence.");
+  hint.textContent = receive(data);
+  controls(false);
   speechControls();
 };
 async function init() {
@@ -102,6 +99,7 @@ function off() {
   stream = null;
   video.srcObject = null;
   canvas.width = 0;
+  controls(busy);
   tracking = false;
   $("empty").hidden = false;
   power.textContent = "Enable camera";
@@ -149,6 +147,7 @@ function finish() {
     performance.now() - clip.at(-1).t > 300 ||
     clip[0].t - start > 300
   ) {
+    controls(false);
     hint.textContent =
       "Keep your face in view for the whole phrase and try again.";
   } else {
@@ -165,6 +164,8 @@ function finish() {
 record.onclick = () => {
   if (frames) return finish();
   speechSynthesis.cancel();
+  discard();
+  controls(true);
   frames = [];
   start = performance.now();
   timer = setTimeout(finish, 10000);
@@ -176,7 +177,9 @@ document.addEventListener("keydown", (e) => {
   if (
     e.code === "Space" &&
     !e.repeat &&
-    !["TEXTAREA", "SELECT", "BUTTON"].includes(e.target.tagName)
+    !["INPUT", "SUMMARY", "TEXTAREA", "SELECT", "BUTTON"].includes(
+      e.target.tagName,
+    )
   ) {
     e.preventDefault();
     record.click();
@@ -212,9 +215,13 @@ function listVoices() {
 }
 speechSynthesis.onvoiceschanged = listVoices;
 listVoices();
-words.oninput = speechControls;
+words.oninput = () => {
+  controls();
+  speechControls();
+};
 $("clear").onclick = () => {
   speechSynthesis.cancel();
+  discard();
   words.value = "";
   speechControls();
 };

@@ -50,7 +50,11 @@ function mount(prefix, root, names) {
   for (const name of names.split(" "))
     files.set("/" + prefix + name, root + "/" + name);
 }
-mount("", "public", "index.html style.css app.js core.js worker.js");
+mount(
+  "",
+  "public",
+  "index.html style.css app.js core.js worker.js profile.js practice.js",
+);
 mount("models/", "public/models", Object.keys(models).join(" "));
 mount(
   "",

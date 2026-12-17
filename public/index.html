@@ -17,11 +17,16 @@
           stroke-linecap="round"
         /></svg
       >Silent Speech</strong
-    ><small>● &nbsp; On this device</small>
+    >
+    <nav aria-label="Mode">
+      <button id="talk" aria-pressed="true">Speak</button
+      ><button id="train" aria-pressed="false">Train</button
+      ><button id="test" aria-pressed="false">Test</button>
+    </nav>
   </header>
   <main>
     <h1>Speak silently.</h1>
-    <p>
+    <p id="intro">
       Look at the camera and mouth a short phrase in English. Review the words
       before playing them aloud.
     </p>
@@ -54,6 +59,19 @@
           ><button id="power" disabled>Enable camera</button>
         </div>
       </article>
+      <article id="practice" hidden>
+        <div class="row">
+          <b id="modeLabel">Training</b><small id="count"></small>
+        </div>
+        <label for="phrase">Mouth this sentence</label>
+        <select id="phrase"></select>
+        <div id="prompt"></div>
+        <div id="feedback" role="status"></div>
+        <div class="row">
+          <button id="save" disabled>Save take</button
+          ><button id="next">Next sentence →</button>
+        </div>
+      </article>
       <article id="result">
         <div class="row">
           <b>Transcript</b><button id="clear">Clear</button>
@@ -64,6 +82,10 @@
           spellcheck="false"
           placeholder="Your words will appear here…"
         ></textarea>
+        <div class="row">
+          <button id="learn" disabled>Learn this phrase</button
+          ><button id="original" hidden>Use original</button>
+        </div>
         <label for="voice">Local voice</label>
         <select id="voice"></select>
         <button id="speak" disabled>▶ &nbsp; Speak aloud</button>
@@ -73,6 +95,20 @@
       <button id="record" disabled>Start phrase</button
       ><span id="hint" role="status">Preparing the lip reader…</span>
     </div>
+    <details id="settings">
+      <summary id="summary">My profile</summary>
+      <p>
+        Saved phrases and numerical features stay in this browser on this
+        device. No recordings are saved. Anyone using this browser profile can
+        see your phrases.
+      </p>
+      <label
+        ><input type="checkbox" id="personal" checked /> Use my profile in Speak
+        mode</label
+      >
+      <div id="list"></div>
+      <button id="reset">Delete all training</button>
+    </details>
     <footer>
       Experimental English lip reading · Predictions can be wrong. Video stays
       in memory and is discarded after processing.
